@@ -1,0 +1,120 @@
+name: Claude Code CHANGELOG Monitor
+
+on:
+  schedule:
+    # 5分毎に実行 (GitHub Actionsの最短間隔)
+    - cron: "*/5 * * * *"
+  workflow_dispatch: # 手動実行も可能
+    inputs:
+      debug:
+        description: "Enable debug output"
+        required: false
+        default: "false"
+
+jobs:
+  monitor_changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Create Cache Directory
+        run: mkdir -p .cache
+
+      - name: Restore Cache
+        uses: actions/cache@v3
+        with:
+          path: .cache
+          key: changelog-cache-${{ runner.os }}-${{ hashFiles('scripts/*.js') }}
+          restore-keys: |
+            changelog-cache-${{ runner.os }}-
+
+      - name: Monitor CHANGELOG Changes
+        id: monitor
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "🔍 Starting CHANGELOG monitoring..."
+          node scripts/changelog-monitor.js
+        continue-on-error: false
+
+      - name: Debug Output
+        if: github.event.inputs.debug == 'true'
+        run: |
+          echo "Debug mode enabled"
+          echo "Has changes: ${{ steps.monitor.outputs.has_changes }}"
+          echo "Commit URL: ${{ steps.monitor.outputs.commit_url }}"
+          echo "Commit message: ${{ steps.monitor.outputs.commit_message }}"
+          echo "Diff preview: ${{ steps.monitor.outputs.diff }}" | head -5
+
+      - name: Translate to Japanese
+        if: steps.monitor.outputs.has_changes == 'true'
+        id: translate
+        env:
+          DEEPL_API_KEY: ${{ secrets.DEEPL_API_KEY }}
+          CHANGELOG_DIFF: ${{ steps.monitor.outputs.diff }}
+        run: |
+          echo "🌏 Starting translation..."
+          node scripts/translate.js
+        continue-on-error: true
+
+      - name: Send Discord Notification
+        if: steps.monitor.outputs.has_changes == 'true'
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ORIGINAL_DIFF: ${{ steps.monitor.outputs.diff }}
+          TRANSLATED_DIFF: ${{ steps.translate.outputs.translated }}
+          COMMIT_URL: ${{ steps.monitor.outputs.commit_url }}
+          COMMIT_MESSAGE: ${{ steps.monitor.outputs.commit_message }}
+          TRANSLATION_ERROR: ${{ steps.translate.outputs.translation_error }}
+        run: |
+          echo "📢 Sending Discord notification..."
+          node scripts/discord-notify.js
+        continue-on-error: false
+
+      - name: Save Cache
+        if: always()
+        uses: actions/cache@v3
+        with:
+          path: .cache
+          key: changelog-cache-${{ runner.os }}-${{ hashFiles('scripts/*.js') }}
+
+      - name: Workflow Summary
+        if: always()
+        run: |
+          echo "## 📊 Workflow Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **実行時刻**: $(date -u)" >> $GITHUB_STEP_SUMMARY
+          echo "- **変更検出**: ${{ steps.monitor.outputs.has_changes }}" >> $GITHUB_STEP_SUMMARY
+
+          if [[ "${{ steps.monitor.outputs.has_changes }}" == "true" ]]; then
+            echo "- **コミットURL**: ${{ steps.monitor.outputs.commit_url }}" >> $GITHUB_STEP_SUMMARY
+            echo "- **コミットメッセージ**: ${{ steps.monitor.outputs.commit_message }}" >> $GITHUB_STEP_SUMMARY
+            echo "- **翻訳状態**: ${{ steps.translate.outcome }}" >> $GITHUB_STEP_SUMMARY
+            echo "- **通知状態**: ${{ steps.discord-notify.outcome }}" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "### 📄 検出された変更内容" >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+            echo "${{ steps.monitor.outputs.diff }}" | head -10 >> $GITHUB_STEP_SUMMARY
+            echo '```' >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- **ステータス**: 変更なし ✅" >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload Cache as Artifact (Debug)
+        if: failure() && github.event.inputs.debug == 'true'
+        uses: actions/upload-artifact@v3
+        with:
+          name: cache-debug-${{ github.run_id }}
+          path: .cache/
+          retention-days: 1

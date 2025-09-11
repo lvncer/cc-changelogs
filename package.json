@@ -1,0 +1,30 @@
+{
+  "name": "claude-code-changelog-japanize",
+  "version": "1.0.0",
+  "description": "Claude Code CHANGELOG monitoring system with GitHub Actions",
+  "scripts": {
+    "test": "node scripts/changelog-monitor.js",
+    "translate": "node scripts/translate.js",
+    "notify": "node scripts/discord-notify.js"
+  },
+  "dependencies": {
+    "node-fetch": "^2.6.7"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "claude-code",
+    "changelog",
+    "monitoring",
+    "discord",
+    "deepl",
+    "github-actions"
+  ],
+  "author": "lvncer",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lvncer/claude-code-changelog-japanize.git"
+  }
+}
