@@ -19,6 +19,13 @@ async function monitorChangelog() {
       fs.mkdirSync(CACHE_DIR, { recursive: true });
     }
 
+    const forceNotification = process.env.FORCE_NOTIFICATION === "true";
+    if (forceNotification) {
+      console.log("🧪 Force notification mode enabled - sending test notification");
+      await sendTestNotification();
+      return;
+    }
+
     // 前回のコミットSHAを取得
     let lastCommitSha = null;
     if (fs.existsSync(LAST_SHA_FILE)) {
@@ -291,10 +298,36 @@ async function extractChangelogDiff(newSha, oldSha) {
   return addedLines.join("\n");
 }
 
+async function sendTestNotification() {
+  console.log("🧪 Sending test notification...");
+  
+  const testDiff = `## Test Notification
+
+This is a test notification to verify the Discord webhook is working correctly.
+
+### Changes:
+- ✅ GitHub Actions output format updated to use $GITHUB_OUTPUT
+- ✅ Monitoring logic improved
+- ✅ Test notification feature added
+
+Generated at: ${new Date().toISOString()}`;
+
+  setOutput("has_changes", "true");
+  setOutput("diff", testDiff);
+  setOutput("commit_url", "https://github.com/anthropics/claude-code");
+  setOutput("commit_message", "Test notification - System verification");
+  
+  console.log("✅ Test notification data prepared");
+}
+
 function setOutput(name, value) {
-  // GitHub Actionsの出力形式
   const escapedValue = value.replace(/\n/g, "%0A").replace(/\r/g, "%0D");
-  console.log(`::set-output name=${name}::${escapedValue}`);
+  
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${escapedValue}\n`);
+  } else {
+    console.log(`${name}=${escapedValue}`);
+  }
 }
 
 // メイン実行

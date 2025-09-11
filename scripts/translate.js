@@ -1,4 +1,5 @@
 const fetch = require("node-fetch");
+const fs = require("fs");
 
 async function translateWithDeepL() {
   const apiKey = process.env.DEEPL_API_KEY;
@@ -103,9 +104,15 @@ async function translateWithDeepL() {
 }
 
 function setOutput(name, value) {
-  // GitHub Actionsの出力形式（改行をエスケープ）
+  // GitHub Actionsの出力形式（新形式）
+  const fs = require("fs");
   const escapedValue = value.replace(/\n/g, "%0A").replace(/\r/g, "%0D");
-  console.log(`::set-output name=${name}::${escapedValue}`);
+  
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${escapedValue}\n`);
+  } else {
+    console.log(`${name}=${escapedValue}`);
+  }
 }
 
 // メイン実行
