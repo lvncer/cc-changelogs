@@ -10,6 +10,10 @@ on:
         description: "Enable debug output"
         required: false
         default: "false"
+      force_notification:
+        description: "Force send test notification"
+        required: false
+        default: "false"
 
 jobs:
   monitor_changelog:
@@ -43,6 +47,7 @@ jobs:
         id: monitor
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_NOTIFICATION: ${{ github.event.inputs.force_notification }}
         run: |
           echo "🔍 Starting CHANGELOG monitoring..."
           node scripts/changelog-monitor.js
