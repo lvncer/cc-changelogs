@@ -104,8 +104,6 @@ async function translateWithDeepL() {
 }
 
 function setOutput(name, value) {
-  // GitHub Actionsの出力形式（新形式）
-  const fs = require("fs");
   const escapedValue = value.replace(/\n/g, "%0A").replace(/\r/g, "%0D");
   
   if (process.env.GITHUB_OUTPUT) {
