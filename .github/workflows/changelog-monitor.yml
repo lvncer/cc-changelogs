@@ -33,7 +33,7 @@ jobs:
         run: mkdir -p .cache
 
       - name: Restore Cache
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: .cache
           key: changelog-cache-${{ runner.os }}-${{ hashFiles('scripts/*.js') }}
@@ -70,6 +70,7 @@ jobs:
         continue-on-error: true
 
       - name: Send Discord Notification
+        id: discord-notify
         if: steps.monitor.outputs.has_changes == 'true'
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -85,7 +86,7 @@ jobs:
 
       - name: Save Cache
         if: always()
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: .cache
           key: changelog-cache-${{ runner.os }}-${{ hashFiles('scripts/*.js') }}
@@ -113,7 +114,7 @@ jobs:
 
       - name: Upload Cache as Artifact (Debug)
         if: failure() && github.event.inputs.debug == 'true'
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: cache-debug-${{ github.run_id }}
           path: .cache/
