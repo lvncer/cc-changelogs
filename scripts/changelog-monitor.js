@@ -26,11 +26,15 @@ async function monitorChangelog() {
     }
     console.log("📝 Last processed commit:", lastCommitSha || "None");
 
-    // 最新のCHANGELOG.mdを取得
-    const changelogData = await getChangelogContent();
-    const latestCommitSha = changelogData.sha;
+    // 最新のコミット情報を取得
+    const latestCommitData = await getLatestCommitInfo();
+    const latestCommitSha = latestCommitData.sha;
 
     console.log("🆕 Latest commit SHA:", latestCommitSha);
+    console.log(
+      "💬 Latest commit message:",
+      latestCommitData.commit.message.split("\n")[0]
+    );
 
     // 変更チェック
     if (latestCommitSha === lastCommitSha) {
@@ -39,10 +43,21 @@ async function monitorChangelog() {
       return;
     }
 
-    console.log("🚀 CHANGELOG.md has been updated!");
+    // このコミットでCHANGELOG.mdが変更されているかチェック
+    const hasChangelogChanges = await checkChangelogChanges(latestCommitSha);
 
-    // コミット詳細を取得
-    const commitData = await getCommitDetails(latestCommitSha);
+    if (!hasChangelogChanges) {
+      console.log("📝 Latest commit doesn't contain CHANGELOG.md changes");
+      // SHAを更新（無限ループ防止）
+      fs.writeFileSync(LAST_SHA_FILE, latestCommitSha);
+      setOutput("has_changes", "false");
+      return;
+    }
+
+    console.log("🚀 CHANGELOG.md has been updated in latest commit!");
+
+    // コミット詳細は既に取得済み
+    const commitData = latestCommitData;
 
     // 差分を抽出
     const diff = await extractChangelogDiff(latestCommitSha, lastCommitSha);
@@ -73,6 +88,35 @@ async function monitorChangelog() {
   }
 }
 
+async function getLatestCommitInfo() {
+  const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits?per_page=1`;
+
+  const headers = {
+    "User-Agent": "claude-code-changelog-monitor",
+    Accept: "application/vnd.github.v3+json",
+  };
+
+  // GitHub Tokenが利用可能な場合は追加（レート制限を緩和）
+  if (process.env.GITHUB_TOKEN) {
+    headers["Authorization"] = `token ${process.env.GITHUB_TOKEN}`;
+  }
+
+  const response = await fetch(url, { headers });
+
+  if (!response.ok) {
+    throw new Error(
+      `GitHub API error: ${response.status} ${response.statusText}`
+    );
+  }
+
+  const commits = await response.json();
+  if (commits.length === 0) {
+    throw new Error("No commits found in repository");
+  }
+
+  return commits[0]; // 最新のコミット
+}
+
 async function getChangelogContent() {
   const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${CHANGELOG_PATH}`;
 
@@ -95,6 +139,63 @@ async function getChangelogContent() {
   }
 
   return await response.json();
+}
+
+async function checkChangelogChanges(commitSha) {
+  console.log(
+    `🔍 Checking if commit ${commitSha.substring(
+      0,
+      7
+    )} contains CHANGELOG.md changes...`
+  );
+
+  try {
+    const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/commits/${commitSha}`;
+
+    const headers = {
+      "User-Agent": "claude-code-changelog-monitor",
+      Accept: "application/vnd.github.v3+json",
+    };
+
+    if (process.env.GITHUB_TOKEN) {
+      headers["Authorization"] = `token ${process.env.GITHUB_TOKEN}`;
+    }
+
+    const response = await fetch(url, { headers });
+
+    if (!response.ok) {
+      throw new Error(
+        `GitHub API error: ${response.status} ${response.statusText}`
+      );
+    }
+
+    const commit = await response.json();
+    const files = commit.files || [];
+
+    // CHANGELOG.md が変更されているかチェック
+    const hasChanges = files.some(
+      (file) =>
+        file.filename === CHANGELOG_PATH ||
+        file.filename.endsWith(`/${CHANGELOG_PATH}`)
+    );
+
+    console.log(`📊 Files changed in commit: ${files.length}`);
+    if (hasChanges) {
+      const changelogFile = files.find(
+        (file) =>
+          file.filename === CHANGELOG_PATH ||
+          file.filename.endsWith(`/${CHANGELOG_PATH}`)
+      );
+      console.log(
+        `📝 CHANGELOG.md changes: +${changelogFile.additions} -${changelogFile.deletions}`
+      );
+    }
+
+    return hasChanges;
+  } catch (error) {
+    console.error("❌ Error checking changelog changes:", error);
+    return false;
+  }
 }
 
 async function getCommitDetails(sha) {
