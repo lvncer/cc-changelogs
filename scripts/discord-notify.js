@@ -2,11 +2,12 @@ const fetch = require("node-fetch");
 
 async function sendDiscordNotification() {
   const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
-  const originalDiff = process.env.ORIGINAL_DIFF || "";
-  const translatedDiff = process.env.TRANSLATED_DIFF || "";
+  // URLエンコードされた改行コードをデコード
+  const originalDiff = decodeURIComponent((process.env.ORIGINAL_DIFF || "").replace(/\+/g, ' '));
+  const translatedDiff = decodeURIComponent((process.env.TRANSLATED_DIFF || "").replace(/\+/g, ' '));
   const commitUrl = process.env.COMMIT_URL || "";
-  const commitMessage = process.env.COMMIT_MESSAGE || "";
-  const translationError = process.env.TRANSLATION_ERROR || "";
+  const commitMessage = decodeURIComponent((process.env.COMMIT_MESSAGE || "").replace(/\+/g, ' '));
+  const translationError = decodeURIComponent((process.env.TRANSLATION_ERROR || "").replace(/\+/g, ' '));
 
   if (!webhookUrl) {
     console.error("❌ DISCORD_WEBHOOK_URL environment variable is not set");
@@ -78,7 +79,7 @@ async function sendDiscordNotification() {
           body: JSON.stringify({
             username: "Claude Code Monitor",
             avatar_url: "https://github.com/anthropics.png",
-            content: `❌ 通知送信エラーが発生しましたが、Claude Codeの更新を検出しました。\n\n**コミット**: ${commitMessage}\n**URL**: ${commitUrl}`,
+            content: `❌ 通知送信エラーが発生しましたが、Claude Codeの更新を検出しました。\n\n**コミット**: ${decodeURIComponent((process.env.COMMIT_MESSAGE || "").replace(/\+/g, ' '))}\n**URL**: ${commitUrl}`,
           }),
         });
 
